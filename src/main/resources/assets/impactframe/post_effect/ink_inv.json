@@ -1,16 +1,29 @@
 {
-  "targets": { "swap": {} },
+  "targets": {
+    "swap": {}
+  },
   "passes": [
     {
       "vertex_shader": "minecraft:core/screenquad",
       "fragment_shader": "impactframe:post/ink_inv",
-      "inputs": [ { "sampler_name": "Depth", "target": "minecraft:main", "use_depth_buffer": true } ],
+      "inputs": [
+        {
+          "sampler_name": "Depth",
+          "target": "minecraft:main",
+          "use_depth_buffer": true
+        }
+      ],
       "output": "swap"
     },
     {
       "vertex_shader": "minecraft:core/screenquad",
       "fragment_shader": "impactframe:post/copy",
-      "inputs": [ { "sampler_name": "In", "target": "swap" } ],
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "swap"
+        }
+      ],
       "output": "minecraft:main"
     }
   ]
