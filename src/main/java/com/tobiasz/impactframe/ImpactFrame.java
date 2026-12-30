@@ -74,12 +74,12 @@ public class ImpactFrame implements ClientModInitializer {
         int lineColor;
 
         if (age < WHITE_MS) {            // frame 1: black lines
-            lineColor = 0xFF1F0503;
+            lineColor = 0xFF000000;
         } else if (age < BLACK_MS) {     // frame 2: white lines
-            lineColor = 0xFFFAF2E3;
+            lineColor = 0xFFFFFFFF;
         } else {                         // lines fade over the game
             int alpha = (int) (255 * (END_MS - age) / (END_MS - BLACK_MS));
-            lineColor = (alpha << 24) | 0xFAF2E3;
+            lineColor = (alpha << 24) | 0xFFFFFF;
         }
 
         // Same seed during one frame, new pattern on the next
