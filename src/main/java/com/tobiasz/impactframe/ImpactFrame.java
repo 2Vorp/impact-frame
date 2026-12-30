@@ -25,9 +25,9 @@ import net.minecraft.world.item.Items;
 import com.tobiasz.impactframe.Settings.Option;
 
 public class ImpactFrame implements ClientModInitializer {
-    private static final String[] THEMES = {"mono", "manga", "red", "blue", "purple"};
-    private static final int[] PAPER = {0xFFFFFF, 0xFAF2E3, 0xD90A0F, 0xD9F2FF, 0xEDD9FF};
-    private static final int[] INK = {0x000000, 0x1F0503, 0x000000, 0x050D40, 0x210038};
+    private static final String[] THEMES = {"mono", "red", "blue", "purple"};
+    private static final int[] PAPER = {0xFFFFFF, 0xD90A0F, 0xD9F2FF, 0xEDD9FF};
+    private static final int[] INK = {0x000000, 0x000000, 0x050D40, 0x210038};
 
     private static long hitTime = -100_000;
     private static String effect = ""; // shader that is on right now
@@ -64,6 +64,7 @@ public class ImpactFrame implements ClientModInitializer {
                     trigger();
                 }
             }
+            checkSpear(client);
             updateShader();
         });
 
@@ -77,6 +78,7 @@ public class ImpactFrame implements ClientModInitializer {
                 : weapon.is(Items.MACE) ? Option.MACE
                 : weapon.is(ItemTags.AXES) ? Option.AXE
                 : Option.OTHER;
+        if (weapon.is(ItemTags.SPEARS)) return; // handled by checkSpear
         int mode = kind.index(); // 0 off, 1 all, 2 crits, 3 kills
         boolean charged = player.getAttackStrengthScale(0.5f) >= 0.9f;
 
@@ -85,6 +87,32 @@ public class ImpactFrame implements ClientModInitializer {
             watchUntil = System.currentTimeMillis() + 1000;
         } else if (charged && (mode == 1 || (mode == 2 && isCritical(player)))) {
             trigger();
+        }
+    }
+
+    // Spear jabs and charges don't use the normal attack event,
+    // so look for a mob in front of you that has just been hurt
+    private static void checkSpear(Minecraft mc) {
+        Player player = mc.player;
+        int mode = Option.SPEAR.index(); // 0 off, 1 all, 2 kills
+        if (player == null || mc.level == null || mode == 0) return;
+        if (!player.getMainHandItem().is(ItemTags.SPEARS)) return;
+        if (!player.swinging && !player.isUsingItem()) return;
+
+        for (LivingEntity target : mc.level.getEntitiesOfClass(
+                LivingEntity.class, player.getBoundingBox().inflate(7))) {
+            if (target == player || target.hurtTime < 9) continue;
+            var toTarget = target.getBoundingBox().getCenter()
+                    .subtract(player.getEyePosition()).normalize();
+            if (toTarget.dot(player.getLookAngle()) < 0.85) continue;
+
+            if (mode == 1) {
+                trigger();
+            } else {
+                watched = target;
+                watchUntil = System.currentTimeMillis() + 1000;
+            }
+            return;
         }
     }
 

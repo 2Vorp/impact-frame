@@ -1,5 +1,7 @@
 package com.tobiasz.impactframe;
 
+import com.tobiasz.impactframe.Settings.Option;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -10,25 +12,44 @@ public class SettingsScreen extends Screen {
         super(Component.literal("Impact Frame"));
     }
 
+    private static final String[] TABS = {"Weapons", "Look", "Timing"};
+    private static final Settings.Option[][] PAGES = {
+        {Option.SWORD, Option.MACE, Option.AXE, Option.SPEAR, Option.OTHER},
+        {Option.STYLE, Option.SILHOUETTE, Option.OUTLINE, Option.LINES, Option.THICKNESS, Option.GAP},
+        {Option.DURATION, Option.INVERT, Option.FADE, Option.COOLDOWN}
+    };
+    private static int page = 0;
+
     @Override
     protected void init() {
         int top = height / 2 - 90;
-        Settings.Option[] options = Settings.Option.values();
+
+        for (int i = 0; i < TABS.length; i++) {
+            int tab = i;
+            Button button = Button.builder(Component.literal(TABS[i]), b -> {
+                page = tab;
+                rebuildWidgets();
+            }).bounds(width / 2 - 154 + i * 104, top, 100, 20).build();
+            button.active = tab != page; // the open tab is greyed out
+            addRenderableWidget(button);
+        }
+
+        Settings.Option[] options = PAGES[page];
         for (int i = 0; i < options.length; i++) {
             Settings.Option o = options[i];
             addRenderableWidget(Button.builder(text(o), b -> {
                 o.next();
                 b.setMessage(text(o));
-            }).bounds(width / 2 - 154 + (i % 2) * 158, top + (i / 2) * 22, 150, 20).build());
+            }).bounds(width / 2 - 100, top + 30 + i * 22, 200, 20).build());
         }
 
-        int y = top + 7 * 22 + 6;
+        int y = top + 30 + 6 * 22 + 8;
         addRenderableWidget(Button.builder(Component.literal("Test"), b -> {
             onClose();
             ImpactFrame.test();
         }).bounds(width / 2 - 154, y, 100, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Reset"), b -> {
-            for (Settings.Option o : options) o.reset();
+        addRenderableWidget(Button.builder(Component.literal("Reset all"), b -> {
+            for (Settings.Option o : Settings.Option.values()) o.reset();
             rebuildWidgets();
         }).bounds(width / 2 - 50, y, 100, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())

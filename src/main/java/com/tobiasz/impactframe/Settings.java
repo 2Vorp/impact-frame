@@ -11,6 +11,7 @@ import net.fabricmc.loader.api.FabricLoader;
 
 public class Settings {
     public static final String[] TRIGGER = {"Off", "All hits", "Crits only", "Kills only"};
+    public static final String[] SPEAR_TRIGGER = {"Off", "All hits", "Kills only"};
     public static final String[] ON_OFF = {"Off", "On"};
 
     // Every option: saved key, menu label, choices to click through, default
@@ -18,10 +19,11 @@ public class Settings {
         SWORD("Sword", TRIGGER, 1),
         MACE("Mace", TRIGGER, 1),
         AXE("Axe", TRIGGER, 0),
+        SPEAR("Spear", SPEAR_TRIGGER, 1),
         OTHER("Other / fist", TRIGGER, 0),
         DURATION("Duration (ms)", new String[] {"80", "120", "160", "200", "250", "300", "400", "500", "700", "1000"}, 3),
         COOLDOWN("Cooldown (ms)", new String[] {"400", "600", "1000", "2000", "5000"}, 0),
-        STYLE("Colours", new String[] {"Black/white", "Manga", "Red", "Blue", "Purple"}, 0),
+        STYLE("Colours", new String[] {"Black/white", "Red", "Blue", "Purple"}, 0),
         SILHOUETTE("Silhouette", ON_OFF, 1),
         OUTLINE("Outline", new String[] {"Off", "Thin", "Thick"}, 1),
         INVERT("Invert halfway", ON_OFF, 1),
@@ -50,7 +52,7 @@ public class Settings {
     }
 
     private static final Path FILE =
-            FabricLoader.getInstance().getConfigDir().resolve("impactframe-v2.properties");
+            FabricLoader.getInstance().getConfigDir().resolve("impactframe-v3.properties");
 
     public static void load() {
         Properties p = new Properties();
