@@ -3,13 +3,13 @@ package com.tobiasz.impactframe;
 import java.util.List;
 import java.util.Random;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
-import com.mojang.blaze3d.platform.InputConstants;
-
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -17,18 +17,22 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-public class ImpactFrame implements ClientModInitializer {
-    private static final long FADE_MS = 150; // speed lines fading out
-    private static final int LINES = 110;
+import com.tobiasz.impactframe.Settings.Option;
 
-    private static long hitTime = -10_000;
-    private static long seed;
-    private static int phase; // 0 = off, 1 = ink, 2 = inverted ink
+public class ImpactFrame implements ClientModInitializer {
+    private static final String[] THEMES = {"mono", "manga", "red", "blue", "purple"};
+    private static final int[] PAPER = {0xFFFFFF, 0xFAF2E3, 0xD90A0F, 0xD9F2FF, 0xEDD9FF};
+    private static final int[] INK = {0x000000, 0x1F0503, 0x000000, 0x050D40, 0x210038};
+
+    private static long hitTime = -100_000;
+    private static String effect = ""; // shader that is on right now
+    private static LivingEntity watched; // waiting to see if this one dies
+    private static long watchUntil;
 
     @Override
     public void onInitializeClient() {
@@ -39,95 +43,125 @@ public class ImpactFrame implements ClientModInitializer {
         KeyMapping menuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.impactframe.menu", InputConstants.Type.KEYBOARD,
                 InputConstants.KEY_O, category));
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (menuKey.consumeClick()) {
-                if (client.gui.screen() == null) client.gui.setScreen(new SettingsScreen());
-            }
-        });
 
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (level.isClientSide() && !player.isSpectator()
-                    && entity instanceof LivingEntity
-                    && player.getAttackStrengthScale(0.5f) >= 0.9f) {
-                ItemStack weapon = player.getItemInHand(hand);
-                Settings.Mode mode = weapon.is(ItemTags.SWORDS) ? Settings.sword
-                        : weapon.is(Items.MACE) ? Settings.mace
-                        : weapon.is(ItemTags.AXES) ? Settings.axe
-                        : Settings.Mode.OFF;
-                long now = System.currentTimeMillis();
-                // never more often than this, to limit rapid flashing
-                long cooldown = Math.max(400, Settings.duration + 250);
-                if ((mode == Settings.Mode.ALL || (mode == Settings.Mode.CRIT && isCritical(player)))
-                        && now - hitTime >= cooldown) {
-                    hitTime = now;
-                    seed = now;
-                }
+                    && entity instanceof LivingEntity target && !target.isDeadOrDying()) {
+                onAttack(player, player.getItemInHand(hand), target);
             }
             return InteractionResult.PASS;
         });
 
-        // Safety net so the shader still switches off with the HUD hidden
-        ClientTickEvents.END_CLIENT_TICK.register(client -> updateShader());
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (menuKey.consumeClick()) {
+                if (client.gui.screen() == null) client.gui.setScreen(new SettingsScreen());
+            }
+            if (watched != null) {
+                if (System.currentTimeMillis() > watchUntil) {
+                    watched = null;
+                } else if (watched.isDeadOrDying()) {
+                    watched = null;
+                    trigger();
+                }
+            }
+            updateShader();
+        });
 
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath("impactframe", "flash"),
                 (graphics, delta) -> draw(graphics));
     }
 
-    // Same conditions the game uses for a critical hit
+    private static void onAttack(Player player, ItemStack weapon, LivingEntity target) {
+        Option kind = weapon.is(ItemTags.SWORDS) ? Option.SWORD
+                : weapon.is(Items.MACE) ? Option.MACE
+                : weapon.is(ItemTags.AXES) ? Option.AXE
+                : Option.OTHER;
+        int mode = kind.index(); // 0 off, 1 all, 2 crits, 3 kills
+        boolean charged = player.getAttackStrengthScale(0.5f) >= 0.9f;
+
+        if (mode == 3) {
+            watched = target;
+            watchUntil = System.currentTimeMillis() + 1000;
+        } else if (charged && (mode == 1 || (mode == 2 && isCritical(player)))) {
+            trigger();
+        }
+    }
+
+    private static void trigger() {
+        long now = System.currentTimeMillis();
+        // never more often than the cooldown, to limit rapid flashing
+        long wait = Math.max(Option.COOLDOWN.number(), Option.DURATION.number() + 250);
+        if (now - hitTime >= wait) hitTime = now;
+    }
+
+    // Used by the Test button: aim at a mob before opening the menu
+    public static void test() {
+        trigger();
+    }
+
     private static boolean isCritical(Player player) {
         return player.fallDistance > 0 && !player.onGround() && !player.onClimbable()
                 && !player.isInWater() && !player.isPassenger() && !player.isSprinting()
                 && !player.hasEffect(MobEffects.BLINDNESS);
     }
 
+    // 1 = second half with swapped colours
+    private static int half(long age) {
+        return Option.INVERT.index() == 1 && age >= Option.DURATION.number() / 2 ? 1 : 0;
+    }
+
     private static void updateShader() {
         long age = System.currentTimeMillis() - hitTime;
-        int next = age < Settings.duration / 2 ? 1 : age < Settings.duration ? 2 : 0;
+        String next = "";
+        if (Option.SILHOUETTE.index() == 1 && age < Option.DURATION.number()) {
+            next = THEMES[Option.STYLE.index()] + "_" + Option.OUTLINE.index() + "_" + half(age);
+        }
         Minecraft mc = Minecraft.getInstance();
-        if (next == phase || mc.player == null) return;
-        phase = next;
-        mc.player.setActivePostEffects(next == 0 ? List.of() : List.of(
-                Identifier.fromNamespaceAndPath("impactframe", next == 1 ? "ink" : "ink_inv")));
+        if (next.equals(effect) || mc.player == null) return;
+        effect = next;
+        mc.player.setActivePostEffects(next.isEmpty() ? List.of()
+                : List.of(Identifier.fromNamespaceAndPath("impactframe", next)));
     }
 
     private static void draw(GuiGraphicsExtractor g) {
         updateShader();
         long age = System.currentTimeMillis() - hitTime;
-        if (age > Settings.duration + FADE_MS) return;
+        int duration = Option.DURATION.number();
+        int fade = Option.FADE.number();
+        if (age >= duration + fade) return;
 
         Minecraft mc = Minecraft.getInstance();
         int w = mc.getWindow().getGuiScaledWidth();
         int h = mc.getWindow().getGuiScaledHeight();
-        int lineColor;
+        int style = Option.STYLE.index();
 
-        if (age < Settings.duration / 2) {            // frame 1: black lines
-            lineColor = 0xFF000000;
-        } else if (age < Settings.duration) {     // frame 2: white lines
-            lineColor = 0xFFFFFFFF;
-        } else {                         // lines fade over the game
-            int alpha = (int) (255 * (Settings.duration + FADE_MS - age) / FADE_MS);
-            lineColor = (alpha << 24) | 0xFFFFFF;
+        int color;
+        if (age < duration) {
+            color = 0xFF000000 | (half(age) == 0 ? INK[style] : PAPER[style]);
+        } else {
+            int alpha = (int) (255 * (duration + fade - age) / fade);
+            color = (alpha << 24) | PAPER[style];
         }
 
-        // Same seed during one frame, new pattern on the next
-        Random random = new Random(seed + (age < Settings.duration / 2 ? 0 : 1));
+        Random random = new Random(hitTime + half(age));
         float radius = (float) Math.hypot(w, h) / 2f;
+        float gap = new float[] {0.15f, 0.3f, 0.45f}[Option.GAP.index()];
+        int thick = new int[] {2, 5, 9, 16}[Option.THICKNESS.index()];
 
-        for (int i = 0; i < LINES; i++) {
+        for (int i = 0; i < Option.LINES.number(); i++) {
             float angle = random.nextFloat() * (float) (Math.PI * 2);
-            int start = (int) (radius * (0.45f + random.nextFloat() * 0.35f));
-            int thickness = 1 + random.nextInt(5);
+            int start = (int) (radius * (gap + random.nextFloat() * 0.35f));
+            int thickness = 1 + random.nextInt(thick);
             int step = Math.max(1, ((int) radius - start) / 8);
 
             g.pose().pushMatrix();
             g.pose().translate(w / 2f, h / 2f);
             g.pose().rotate(angle);
-            // 8 segments that get thicker outwards = a tapered speed line
             for (int s = 0; s < 8; s++) {
                 int half = Math.max(1, thickness * (s + 1) / 8);
                 int x = start + s * step;
-                g.fill(x, -half, x + step + 1, half, lineColor);
+                g.fill(x, -half, x + step + 1, half, color);
             }
             g.pose().popMatrix();
         }
